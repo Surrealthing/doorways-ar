@@ -8,6 +8,8 @@
 <title>Doorways · we*re</title>
 <!-- the deck's own type: Loos (CSTM Fonts) and Adonis (Paratype), Adobe Fonts kit tqa7pbf -->
 <link rel="preconnect" href="https://use.typekit.net" crossorigin>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="modulepreload" href="app.js">
 <link rel="stylesheet" href="https://use.typekit.net/tqa7pbf.css">
 <style>
   /* ==========================================================================
@@ -164,8 +166,8 @@
   .sheet .similar,.sheet .ask{transition:opacity var(--t-m) var(--ease)}
   .sheet.on:not(.open) .similar,.sheet.on:not(.open) .ask{opacity:0;pointer-events:none}
   .sheet .base{font-family:var(--wide);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:rgba(11,12,16,.5);margin:0 0 12px}
-  /* the feeling first: its name, the core emotion it belongs to, one plain line, its neighbours */
-  .feel{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+  /* the feeling first: its name, the category it belongs to, one plain line, its neighbours */
+  .feel{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:6px 12px}
   .feel h2{font-family:var(--serif);font-weight:400;font-size:30px;line-height:1.1;margin:0;letter-spacing:-.005em}
   .feel h2 .num{font-family:var(--wide);font-size:12px;letter-spacing:.08em;color:rgba(11,12,16,.45);margin-left:10px;vertical-align:.9em}
   .core{flex:none;display:inline-flex;align-items:center;gap:7px;font-family:var(--wide);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:rgba(11,12,16,.62)}
@@ -261,7 +263,7 @@
   "mindar-image-three":"https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-three.prod.js"
 }}
 </script>
-<script src="data.js"></script>
+<script src="data.js" defer></script>
 </head>
 <body>
 <div class="artbg" id="artbg"><i></i></div>

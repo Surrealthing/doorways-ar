@@ -12,11 +12,21 @@
    rises with a journaling prompt.
    Without a camera, the deck grid gives the same card and sheet.
    ========================================================================== */
-import * as THREE from 'three';
-import {MindARThree} from 'mindar-image-three';
-import {GRID, oklab, rank} from './sig.js';
-import {SIGNATURES} from './signatures.js';
-import {NUMS, NUM_W, NUM_H, NUM_BOX} from './numbers.js';
+/* The scanner's code (three.js, MindAR, the colour signatures and number templates, ~600 KB) is
+   not needed to show the home screen, so it is loaded on its own by loadLibs() below: quietly
+   once the page has loaded, or at once when the scanner or the deck view needs it. */
+let THREE, MindARThree, GRID, oklab, rank, SIGNATURES, NUMS, NUM_W, NUM_H, NUM_BOX;
+let libsP = null;
+function loadLibs() {
+  if (!libsP) libsP = (async () => {
+    const [three, mind, sig, sigs, nums] = await Promise.all([
+      import('three'), import('mindar-image-three'), import('./sig.js'), import('./signatures.js'), import('./numbers.js')]);
+    THREE = three; MindARThree = mind.MindARThree;
+    ({GRID, oklab, rank} = sig); ({SIGNATURES} = sigs); ({NUMS, NUM_W, NUM_H, NUM_BOX} = nums);
+    initLibs();
+  })().catch(e => { libsP = null; throw e; });
+  return libsP;
+}
 
 const CARDS = window.CARDS;
 const $ = s => document.querySelector(s);
@@ -69,7 +79,7 @@ function fillSheet(c) {
   current = c; promptIdx = 0;
   $('#sName').textContent = c.name;
   $('#sNum').textContent = c.num;
-  $('#sCore').textContent = c.base === c.name ? 'core emotion' : c.base;
+  $('#sCore').textContent = c.category || '';
   $('#sheet').style.setProperty('--ca', c.a);
   $('#sAbout').textContent = c.about || '';
   /* its neighbours are doorways too: each one opens that card */
@@ -189,11 +199,11 @@ let locked = null, lostAt = 0, visible = false;
 let holdAppear = false, appear = 0, flipP = 0, flipTarget = 0, sheetShownFor = null, appearAt = 0, flipAt = 0, visF = 0, needSnap = true, foundAt = 0;
 const votes = [];
 const texCache = new Map();
-const loader = new THREE.TextureLoader();
+let loader;
 function tex(url) {
-  if (!texCache.has(url)) texCache.set(url, new Promise((res, rej) => loader.load(url, t => {
+  if (!texCache.has(url)) texCache.set(url, loadLibs().then(() => new Promise((res, rej) => loader.load(url, t => {
     t.colorSpace = THREE.NoColorSpace; t.anisotropy = 16; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; res(t); },
-    undefined, e => { texCache.delete(url); rej(e); })));
+    undefined, e => { texCache.delete(url); rej(e); }))).catch(e => { texCache.delete(url); throw e; }));
   return texCache.get(url);
 }
 /* a card's art comes in two steps: the small number thumbnail (usually cached already) so
@@ -299,7 +309,7 @@ function buildCard() {
   rig.add(cardGroup);
   scene.add(rig);
 }
-const aP = new THREE.Vector3(), aQ = new THREE.Quaternion(), aS = new THREE.Vector3();
+let aP, aQ, aS;
 let jumpN = 0;
 function followAnchor(dt) {
   anchor.group.updateWorldMatrix(true, false);
@@ -328,10 +338,9 @@ function showPrompt(on) {
    floats in front of the camera, facing you. From then on it can't jitter or drift,
    whatever the light, the surface or the hand. */
 let floating = false, lifting = false, liftP = 0, liftAt = 0;
-const from = {p: new THREE.Vector3(), q: new THREE.Quaternion(), s: new THREE.Vector3()};
-const to = {p: new THREE.Vector3(), q: new THREE.Quaternion()};
+let from, to;
 const tilt = {x: 0, y: 0, tx: 0, ty: 0, b0: null, g0: null, drag: null};
-const qTmp = new THREE.Quaternion(), eTmp = new THREE.Euler(), nTmp = new THREE.Vector3(), viewS = new THREE.Vector2();
+let qTmp, eTmp, nTmp, viewS;
 let fresS = 0;
 function liftTarget() {
   const s = rig.scale.x, th = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
@@ -444,13 +453,13 @@ function hint(state) {
 
 /* ---- identify the card by its colours ---- */
 const sCv = document.createElement('canvas'), sCx = sCv.getContext('2d', {willReadFrequently: true});
-const v3 = new THREE.Vector3();
+let v3;
 let lastSample = 0;
 /* points on the white line art every card shares (from tools/mean-target.png). The
    camera's view of them tells us the room's white balance, which we take out before
    comparing colours, so warm or cool light can't shift a gradient into its neighbour's */
 let WHITE_PTS = [];
-(async () => {
+async function loadWhitePts() {
   try {
     const im = new Image(); im.src = 'tools/mean-target.png'; await im.decode();
     const w = 181, h = 272, c = document.createElement('canvas'); c.width = w; c.height = h;
@@ -460,7 +469,18 @@ let WHITE_PTS = [];
       if (d[(y * w + x) * 4] > 235) pts.push([(x + .5) / w, (y + .5) / h]);
     for (let i = 0; i < pts.length; i += Math.max(1, Math.floor(pts.length / 70))) WHITE_PTS.push(pts[i]);
   } catch (e) {}
-})();
+}
+/* what the scanner's libraries build once they are here (these were top-level constants) */
+function initLibs() {
+  loader = new THREE.TextureLoader();
+  aP = new THREE.Vector3(); aQ = new THREE.Quaternion(); aS = new THREE.Vector3();
+  from = {p: new THREE.Vector3(), q: new THREE.Quaternion(), s: new THREE.Vector3()};
+  to = {p: new THREE.Vector3(), q: new THREE.Quaternion()};
+  qTmp = new THREE.Quaternion(); eTmp = new THREE.Euler(); nTmp = new THREE.Vector3(); viewS = new THREE.Vector2();
+  v3 = new THREE.Vector3();
+  win = new Float32Array(NUM_W * NUM_H);
+  loadWhitePts();
+}
 function identify(now) {
   if (now - foundAt < 100) return;                      /* let the first pose settle before reading colours */
   if (now - lastSample < 90) return;
@@ -568,7 +588,7 @@ function readNumber(px, bw, bh, ox, oy, toPx) {
   return out;
 }
 /* best normalised cross-correlation of a template anywhere inside the sampled patch */
-const win = new Float32Array(NUM_W * NUM_H);
+let win;
 function slideNCC(patch, tpl) {
   const W = NUM_W + 2 * NM; let best = -1;
   for (let oy = 0; oy <= 2 * NM; oy++) for (let ox = 0; ox <= 2 * NM; ox++) {
@@ -676,6 +696,7 @@ let prewarmed = null;
 function prewarm() {
   if (prewarmed || mindar || !window.isSecureContext) return;
   prewarmed = (async () => {
+    try { await loadLibs(); } catch (e) { return; }
     const portrait = innerHeight > innerWidth, w = portrait ? 720 : 1280, h = portrait ? 1280 : 720;
     const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
     const g = cv.getContext('2d');
@@ -713,7 +734,9 @@ async function openCamera() {
 async function startAR() {
   mode = 'ar';
   window.__arStart = performance.now();
+  const libs = loadLibs(); libs.catch(() => {});        /* loads while the camera permission is answered */
   const stream = await openCamera();
+  await libs;
   /* if the background warm-up is still running, let it finish rather than compile twice */
   if (prewarmed) await Promise.race([prewarmed, new Promise(r => setTimeout(r, 5000))]);
   show('#ar'); document.body.classList.add('scanning');
@@ -827,12 +850,14 @@ function stopAR() {
 }
 
 /* ================================ GRID ==================================== */
-let cameraOK = false;
+let cameraOK = false, gridBuilt = false;
+/* the 48 thumbnails are only built (and fetched) the first time the deck is opened */
 function buildGrid() {
+  if (gridBuilt) return; gridBuilt = true;
   const d = $('#deck');
   CARDS.forEach(c => {
     const b = document.createElement('button');
-    const img = new Image(); img.loading = 'lazy'; img.alt = c.num; img.onload = () => img.classList.add('ok');
+    const img = new Image(); img.loading = 'lazy'; img.decoding = 'async'; img.alt = c.num; img.onload = () => img.classList.add('ok');
     img.src = `assets/cards/thumb-${pad(c.id)}.webp`;
     b.append(img); b.insertAdjacentHTML('beforeend', `<span>${c.num}</span>`);
     b.onclick = () => openView(c);
@@ -840,6 +865,7 @@ function buildGrid() {
   });
 }
 function openGrid(note) {
+  buildGrid();
   stopAR(); mode = 'grid';
   $('#gridNote').textContent = note || '';
   $('#bGridScan').style.display = cameraOK || window.isSecureContext ? '' : 'none';
@@ -856,7 +882,8 @@ function openView(c) {
   const token = viewToken = {};
   const opened = performance.now();
   show('#view');
-  startViewGL(c);
+  /* the flat card is already up; the 3-D surface joins as soon as the libraries are here */
+  loadLibs().then(() => { if (viewToken === token) startViewGL(c); }).catch(() => {});
   clearTimeout(flipTimer);
   hiTex(c).then(() => {
     if (viewToken !== token) return;
@@ -1070,7 +1097,7 @@ function dropCards() {
   let end = 0;
   ids.forEach((c, i) => {
     const img = document.createElement('div'); img.className = 'dc';
-    const im = new Image(); im.src = `assets/cards/thumb-${pad(c.id)}.webp`; im.alt = ''; img.append(im);
+    const im = new Image(); im.decoding = 'async'; im.src = `assets/cards/thumb-${pad(c.id)}.webp`; im.alt = ''; img.append(im);
     box.append(img);
     /* where it lands: spread across the whole screen, on a jittered grid so no two
        cards bunch up and no corner is left empty */
@@ -1251,11 +1278,17 @@ document.addEventListener('pointerdown', e => {
 }, {passive: true});
 
 dropCards();
-buildGrid();
-/* the tracker's target file is fetched while the home screen is up, so 'begin' is quicker */
-(window.requestIdleCallback || setTimeout)(() => fetch('assets/targets.mind').catch(() => {}));
-/* the tracker warms up while the home cards are falling, before there is anything to tap */
-if (!/[?&]scan/.test(location.search)) setTimeout(prewarm, 300);
+/* the scanner's libraries, its target file and the tracker's warm-up are not part of the home
+   screen: they start once the page has loaded and the browser is idle (or sooner, if 'begin'
+   or the deck asks for them), so they never compete with the first paint */
+const whenIdle = f => { const go = () => (window.requestIdleCallback || setTimeout)(f); document.readyState === 'complete' ? go() : addEventListener('load', go, {once: true}); };
+whenIdle(() => {
+  loadLibs().then(() => {
+    fetch('assets/targets.mind').catch(() => {});
+    /* the tracker warms up while the home cards are settling, before there is much to tap */
+    if (!/[?&]scan/.test(location.search)) setTimeout(prewarm, 300);
+  }).catch(() => {});
+});
 /* lands on the home screen; the camera only opens from 'begin scanning a card' */
 route();
 if (/[?&]scan/.test(location.search)) begin();

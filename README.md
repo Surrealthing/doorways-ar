@@ -1,7 +1,7 @@
 # Doorways AR
 
 Scan the number side of a Doorways card → a holographic 3-D card lands on it, flips to the
-emotion face, and a glass sheet shows the emotion, its base emotion and a journaling prompt.
+emotion face, and a glass sheet shows the emotion, its category and a journaling prompt.
 No camera (or permission refused) → the deck grid, same card + sheet.
 
 ## Run locally
@@ -13,6 +13,13 @@ the colour-match scores.
 host works: Vercel, Netlify, GitHub Pages. No build step; upload the folder as is.
 The tuck-box QR should point at that URL.
 
+## How it loads
+The home screen needs only `index.html`, `data.js`, `app.js` and a few thumbnails. The scanner's code
+(three.js, MindAR, `signatures.js`, `numbers.js`, `sig.js`) and `assets/targets.mind` are loaded by
+`loadLibs()` in `app.js` once the page has loaded and the browser is idle, or at once when 'begin
+scanning' or the deck's 3-D card asks for them. The deck's 48 thumbnails are built the first time the
+deck is opened. GitHub Pages ignores `_headers`, so there is no cache control to tune here.
+
 ## How recognition works
 All 48 number sides share the same white line art; only the gradient differs.
 1. `assets/targets.mind`: one MindAR target made from the line art common to every card
@@ -23,7 +30,7 @@ All 48 number sides share the same white line art; only the gradient differs.
 `node tools/confusion-test.mjs` checks the 48 signatures stay apart under simulated lighting.
 
 ## Files
-- `data.js`: the 48 cards: number, emotion, base emotion, card text, colours, prompts.
+- `data.js`: the 48 cards: number, emotion, category (the group shown in the card details), base emotion (kept, not shown), card text, colours, prompts.
   **prompts[0]** is the deck's own prompt; **prompts[1–2]** are drafts. Edit freely.
 - `assets/cards/num-NN.webp`, `face-NN.webp`, `thumb-NN.webp`: the card art the site serves. The JPEG masters,
   rendered from Doorways-Final.ai at trim, stay local in `tools/cards-jpg/` (not published).
